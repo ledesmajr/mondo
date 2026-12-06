@@ -591,6 +591,27 @@ function foodSetup(t){var p=fp(),lb=curLb();
   '<div class="between"><label for="fCus" class="small">Own limit from a coach or doctor (optional)</label><input id="fCus" type="number" inputmode="numeric" class="field" style="width:110px" value="'+esc(p.custom||'')+'" placeholder="cal"></div>'+
   '<button class="btn dark block" data-a="fSave">'+(t?'Save':'Get my limit')+'</button>'+(t?'<button class="btn link sm" data-a="fEdit">Cancel</button>':'')+'</div>';
  return h}
+var AI={fn:null,img:false,ctl:null};
+var AI_RULES='You estimate calories for a calorie-tracking app. The person is cutting fat while building muscle and often eats Filipino food. ';
+var AI_FMT=' Reply with only JSON: {"items":[{"name":"Rice, about 1 cup","kcal":205,"protein":4}],"note":"one short sentence, e.g. what you were unsure about"}. Use whole numbers. If there is no food, give "items":[] and say why in note.';
+function aiErr(c){return {not_granted:'MONDO is not allowed to use Claude. You can allow it the next time it asks.',rate_limited:'Too many requests. Try again in a minute.',image_rejected:'That photo could not be read. Try another one.',refused:'Claude could not estimate this one. Try a different photo or description.',session_expired:'Sign in to Claude again, then try again.',invalid_json:'The answer came back garbled. Tap to try again.'}[c]||'Could not reach Claude. Check your internet and try again.'}
+function aiRun(prompt,opts){if(!AI.fn)return;if(AI.ctl)AI.ctl.abort();var ctl=AI.ctl=new AbortController();ui.aiBusy=true;ui.aiErr='';ui.aiRes=null;render(true);opts=opts||{};opts.signal=ctl.signal;
+ AI.fn.json(prompt,opts).then(function(r){if(ctl!==AI.ctl)return;var its=(r&&Array.isArray(r.items)?r.items:[]).map(function(x){return{n:String(x.name||'Food').slice(0,80),kcal:Math.max(0,Math.round(+x.kcal||0)),p:Math.max(0,Math.round(+x.protein||0)),on:true}}).filter(function(x){return x.kcal>0});
+  ui.aiRes={items:its,note:r&&r.note?String(r.note).slice(0,240):''};if(!its.length)ui.aiErr=ui.aiRes.note||'No food found. Try again closer, with good light.';
+ }).catch(function(e){if(ctl!==AI.ctl||(e&&e.code==='cancelled'))return;ui.aiErr=aiErr(e&&e.code);if(e&&(e.code==='not_granted'||e.code==='sampling_disabled'||e.code==='not_declared'))AI.fn=null;if(e&&e.code==='images_unavailable')AI.img=false;
+ }).then(function(){if(ctl!==AI.ctl)return;AI.ctl=null;ui.aiBusy=false;if(route.name==='food')render(true)})}
+function aiPhoto(file){if(ui.aiImg)URL.revokeObjectURL(ui.aiImg);ui.aiImg=URL.createObjectURL(file);var extra=(document.getElementById('aiTxt')||{}).value||'';
+ aiRun(AI_RULES+'Look at the photo. If it shows food or a meal, list each food you can see, estimate the portion on the plate, and give calories and grams of protein for that portion. If it shows a nutrition facts label or package, read the calories and protein for one serving and name the product.'+(extra.trim()?' The person adds: "'+extra.trim().slice(0,300)+'"':'')+AI_FMT,{images:file})}
+function aiBox(){if(!AI.fn)return '';var r=ui.aiRes,h='<div class="card" style="display:flex;flex-direction:column;gap:8px;border-color:var(--bodyT)"><div class="lbl" style="color:var(--bodyT)">Count it for me</div>';
+ h+='<div class="row" style="gap:8px">'+(AI.img?'<label class="btn dark" style="flex:1;cursor:pointer" for="fPhoto">📷 Snap food or a label</label><input id="fPhoto" type="file" accept="image/*" style="display:none">':'')+'</div>';
+ h+='<textarea id="aiTxt" class="field" style="min-height:56px;line-height:1.4" placeholder="'+(AI.img?'Or describe it: ':'Describe it: ')+'2 cups rice, chicken adobo, 1 egg">'+esc(ui.aiTxt||'')+'</textarea><button class="btn" data-a="aiText">Estimate calories</button>';
+ if(ui.aiBusy)h+='<div class="row small muted">'+(ui.aiImg?'<img src="'+ui.aiImg+'" alt="" style="width:48px;height:48px;object-fit:cover;border-radius:6px">':'')+'<span>Counting… this can take up to a minute.</span><button class="btn link sm" data-a="aiStop">Stop</button></div>';
+ if(ui.aiErr)h+='<div class="small" style="color:var(--bodyT)">'+esc(ui.aiErr)+'</div>';
+ if(r&&r.items.length){var tot=0;r.items.forEach(function(x){if(x.on)tot+=x.kcal});
+  h+='<div class="row" style="gap:10px">'+(ui.aiImg?'<img src="'+ui.aiImg+'" alt="Your photo" style="width:64px;height:64px;object-fit:cover;border-radius:6px;flex:none">':'')+'<div class="small muted">Check these. Change a number if it looks off, or untick what you didn\'t eat.</div></div><div class="list">'+
+   r.items.map(function(x,i){return '<div class="item" style="gap:8px"><input type="checkbox" data-aion="'+i+'"'+(x.on?' checked':'')+' aria-label="Include '+esc(x.n)+'"><span class="x" style="font-size:15px">'+esc(x.n)+'</span><input type="number" inputmode="numeric" class="field" style="width:76px;padding:6px 8px" data-aik="'+i+'" value="'+x.kcal+'" aria-label="Calories for '+esc(x.n)+'"><span class="small muted" style="width:58px;white-space:nowrap">cal · '+x.p+'g</span></div>'}).join('')+'</div>'+
+   (r.note?'<div class="small muted">'+esc(r.note)+'</div>':'')+'<div class="row" style="gap:8px"><button class="btn dark" style="flex:1" data-a="aiAdd">Add '+fmt(tot)+' cal</button><button class="btn" data-a="aiClear">Discard</button></div><div class="small muted">AI estimates can be off by 20% or more. Portions matter most.</div>'}
+ return h+'</div>'}
 function vFood(){var tk=todayKey(),k=route.k&&route.k<=tk?route.k:tk,T=foodTargets(),sm=foodSum(k),isT=k===tk;
  var h='<div class="screen"><div class="between" style="align-items:flex-end"><h1>Food</h1>'+(T?'<button class="btn link sm" data-a="fEdit">My numbers</button>':'')+'</div>';
  if(!T||ui.fEdit)return h+foodSetup(!!T)+'</div>'+tabbar();
@@ -602,7 +623,7 @@ function vFood(){var tk=todayKey(),k=route.k&&route.k<=tk?route.k:tk,T=foodTarge
  if(over)h+='<div class="card small" style="border-color:var(--bodyT)">One day over is fine. Don\'t skip meals tomorrow to make up for it. Just get back to your limit.</div>';
  else if(isT&&sm.kcal>0&&left<T.kcal*0.25)h+='<div class="card small">'+fmt(left)+' left. A good fit: chicken or fish with vegetables, or Greek yogurt.</div>';
  h+='<div><div class="lbl" style="margin-bottom:6px">Add food'+(isT?'':' to '+shortDate(k))+'</div><div class="seg" style="margin-bottom:8px" role="group" aria-label="Meal">'+MEALS.map(function(m){return '<button data-a="fMeal" data-v="'+m[0]+'" class="'+((ui.fMeal||mealNow())===m[0]?'on':'')+'">'+m[1]+'</button>'}).join('')+'</div>'+
-  '<input id="fq" class="field" placeholder="Search: rice, egg, chicken, adobo..." aria-label="Search food" value="'+esc(ui.fq||'')+'" autocomplete="off"><div class="list" id="fres" style="margin-top:6px">'+foodMatches(ui.fq)+'</div>'+
+  aiBox()+'<input id="fq" class="field" style="margin-top:8px" placeholder="Search: rice, egg, chicken, adobo..." aria-label="Search food" value="'+esc(ui.fq||'')+'" autocomplete="off"><div class="list" id="fres" style="margin-top:6px">'+foodMatches(ui.fq)+'</div>'+
   '<div class="small muted" style="margin-top:4px">Numbers are typical estimates. Use the label when you have one.</div>'+
   '<details style="margin-top:8px"'+(ui.fOwn?' open':'')+'><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center;color:var(--plan);font-weight:600">Add your own food</summary><div class="card" style="display:flex;flex-direction:column;gap:8px;margin-top:4px"><input id="oN" class="field" placeholder="Name, e.g. Mom\'s spaghetti" aria-label="Food name"><div class="row" style="gap:8px"><input id="oK" type="number" inputmode="numeric" class="field" placeholder="Calories" aria-label="Calories"><input id="oP" type="number" inputmode="numeric" class="field" placeholder="Protein g" aria-label="Protein grams"></div><label class="row small" style="gap:8px;min-height:36px"><input type="checkbox" id="oS" checked>Save to my foods for next time</label><button class="btn dark" data-a="fOwn">Add</button></div></details></div>';
  var log=foodLog(k);
@@ -703,6 +724,12 @@ var A={
  fAdd:function(el){var f;if(el.dataset.c){var c=(S.food.custom||[]).filter(function(x){return x.id===el.dataset.c})[0];if(c)f=[c.n,c.kcal,c.p]}else f=FOODS[+el.dataset.i];if(f)A.fPush(f[0],f[1],f[2])},
  fOwn:function(){var n=document.getElementById('oN').value.trim(),kc=Math.round(+document.getElementById('oK').value),pr=Math.round(+document.getElementById('oP').value)||0;if(!n){toast('Name the food');return}if(!(kc>0&&kc<5000)){toast('Enter the calories');return}
   if(document.getElementById('oS').checked){fp();S.food.custom=S.food.custom.filter(function(c){return c.n.toLowerCase()!==n.toLowerCase()});S.food.custom.unshift({id:'f_'+uid(),n:n,kcal:kc,p:pr})}ui.fOwn=false;A.fPush(n,kc,pr)},
+aiText:function(){var t=(document.getElementById('aiTxt').value||'').trim();if(!t){toast('Type what you ate');return}ui.aiTxt=t;if(ui.aiImg){URL.revokeObjectURL(ui.aiImg);ui.aiImg=null}aiRun(AI_RULES+'The person ate: "'+t.slice(0,600)+'". List each food with calories and grams of protein for the amount they said; if they gave no amount, assume one normal serving and say so in the name.'+AI_FMT,{modelTier:'quick'})},
+ aiStop:function(){if(AI.ctl)AI.ctl.abort();AI.ctl=null;ui.aiBusy=false;render(true)},
+ aiClear:function(){ui.aiRes=null;ui.aiErr='';ui.aiTxt='';if(ui.aiImg){URL.revokeObjectURL(ui.aiImg);ui.aiImg=null}render(true)},
+ aiAdd:function(){var r=ui.aiRes;if(!r)return;var tk=todayKey(),k=route.k||tk,d=k===tk?getDay(k,true):(S.days[k]||(S.days[k]={items:[],intention:'',journal:{},planned:false}));d.food=d.food||[];var m=ui.fMeal||mealNow(),n=0;
+  r.items.forEach(function(x){if(x.on&&x.kcal>0){d.food.push({id:uid(),n:x.n,kcal:x.kcal,p:x.p,m:m,q:1,ai:1});n++}});if(!n){toast('Nothing ticked');return}A.aiClear();save();
+  var T=foodTargets(),left=T?T.kcal-foodSum(k).kcal:0;toast(T?(left>=0?fmt(left)+' cal left':fmt(-left)+' cal over'):'Added')},
  fQ:function(el){var d=S.days[el.dataset.k];if(!d||!d.food)return;var f=d.food.filter(function(x){return x.id===el.dataset.id})[0];if(!f)return;f.q=Math.round(((f.q||1)+(+el.dataset.d))*10)/10;if(f.q<=0)d.food=d.food.filter(function(x){return x!==f});save();render(true)},
  erase:function(){if(!ui.eraseArm){ui.eraseArm=true;render(true);return}S=defaults();save();ui.eraseArm=false;go('setup')}
 };
@@ -712,6 +739,9 @@ document.addEventListener('change',function(e){var t=e.target;
  if(t.dataset.toggle){var p=t.dataset.toggle.split('|'),k=p[0],it=findItem(k,p[1]);if(!it)return;it.done=t.checked;
   if(it.kind==='bible'&&it.chapters)it.chapters.forEach(function(c){setRead(c[0],c[1],it.done,k)});
   save();render(true);return}
+ if(t.id==='fPhoto'&&t.files&&t.files[0]){var pf=t.files[0];t.value='';aiPhoto(pf);return}
+ if(t.dataset.aion&&ui.aiRes){ui.aiRes.items[+t.dataset.aion].on=t.checked;render(true);return}
+ if(t.dataset.aik&&ui.aiRes){ui.aiRes.items[+t.dataset.aik].kcal=Math.max(0,Math.round(+t.value||0));render(true);return}
  if(t.hasAttribute('data-pv')){S.settings.phoneVoice=t.checked;save();return}
  if(t.dataset.settime){var q=t.dataset.settime.split('|'),ii=findItem(q[0],q[1]);if(ii){ii.time=t.value;save();render(true)}return}
  if(t.dataset.inc){var di=ui.draft.day.items.filter(function(i){return i.id===t.dataset.inc})[0];if(di)di.inc=t.checked;return}
@@ -724,6 +754,7 @@ document.addEventListener('change',function(e){var t=e.target;
 document.addEventListener('input',function(e){var t=e.target;
  if(t.dataset.path&&t.type!=='time'){setPath(t.dataset.path,t.value);if(t.id==='dbpk'){S.settings.dbpSets={};save()}return}
  if(t.id==='wnotes'){ui.wnotes=t.value;return}
+ if(t.id==='aiTxt'){ui.aiTxt=t.value;return}
  if(t.id==='fq'){ui.fq=t.value;var fr=document.getElementById('fres');if(fr)fr.innerHTML=foodMatches(ui.fq);return}
  if(t.dataset.edit){var q2=t.dataset.edit.split('|'),i2=findItem(q2[0],q2[1]);if(i2){i2.text=t.value;save()}return}
  if(t.dataset.draft&&ui.draft){ui.draft.day[t.dataset.draft]=t.value;return}
@@ -746,6 +777,7 @@ var lastDay=todayKey();
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&todayKey()!==lastDay){lastDay=todayKey();if(route.name==='today')render(false)}});
 
 render(false);
+(async function(){if(!(window.claude&&claude.use))return;try{var sm=await claude.use('sample');if(!sm)return;var lim=await sm.limits().catch(function(){return null});AI.fn=sm;AI.img=!!(lim&&lim.images);if(route.name==='food')render(true)}catch(e){}})();
 (async function(){if(!(window.claude&&claude.use))return;
  try{var dl=await claude.use('downloads');cloud.dl=dl}catch(e){}
  try{var db=await claude.use('db'),user=await claude.use('user');if(!db||!user)return;var uid=await user.id();if(!uid)return;
