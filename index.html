@@ -65,7 +65,8 @@ textarea.txt{resize:vertical;min-height:90px;line-height:1.5}
 .seg button{flex:1;min-height:38px;border:0;background:transparent;border-radius:6px;color:var(--muted);font-size:14px;cursor:pointer}
 .seg button.on{background:var(--card);color:var(--ink);font-weight:600}
 .grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.cal{height:44px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:14px;border:1px solid transparent;background:none;cursor:pointer;color:var(--ink)}
+.cdots{display:flex;gap:2px;height:5px}.cdots i{width:5px;height:5px;border-radius:3px;display:block;box-shadow:0 0 0 1px var(--card)}
+.cal{height:48px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:14px;border:1px solid transparent;background:none;cursor:pointer;color:var(--ink)}
 .chg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .chg button{height:40px;border-radius:5px;border:1px solid var(--line);background:var(--card);font-size:14px;cursor:pointer}
 .chg button.r{background:var(--faithT);border-color:var(--faithT);color:var(--card);font-weight:600}
@@ -413,29 +414,66 @@ function vWeek(){var tk=todayKey(),cur=weekStart(tk);var ws=route.ws||(new Date(
  h+='<button class="btn dark block" data-a="saveWeek" data-ws="'+ws+'">Set my week</button>';
  return h+'</div>'}
 
+function dayStats(k){var d=S.days[k],o={k:k,has:!!d,rest:!!(d&&d.rest),done:0,total:0,workout:null,kcal:0,prot:0,food:0,weight:null,ch:0,journal:false,doneList:[],missList:[]};
+ if(d){checkable(d.items).forEach(function(i){o.total++;if(i.done){o.done++;o.doneList.push(i.text)}else o.missList.push(i.text)});if(d.workout)o.workout=d.workout;
+  var fs=foodSum(k);o.kcal=fs.kcal;o.prot=fs.p;o.food=(d.food||[]).length;var j=d.journal||{};o.journal=!!(j.grateful||j.well||j.better||j.bible||j.free)}
+ var w=S.weights.filter(function(x){return x.date===k})[0];if(w)o.weight=w.lb;
+ for(var key in S.bible.read)if(S.bible.read[key]===k)o.ch++;return o}
+function monthStats(ym){var tk=todayKey(),y=+ym.slice(0,4),m=+ym.slice(5,7),n=new Date(y,m,0).getDate(),T=foodTargets(),o={days:0,full:0,workouts:0,mins:0,foodDays:0,kcal:0,under:0,ch:0,journal:0,w0:null,w1:null,list:[]};
+ for(var i=1;i<=n;i++){var k=ym+'-'+pad(i);if(k>tk||k<startDate())continue;var st=dayStats(k);o.list.push(st);
+  if(st.done||st.workout||st.food||st.journal||st.weight)o.days++;if(dayLevel(k)==='full')o.full++;if(st.workout){o.workouts++;o.mins+=+st.workout.min||0}
+  if(st.food){o.foodDays++;o.kcal+=st.kcal;if(T&&st.kcal<=T.kcal)o.under++}o.ch+=st.ch;if(st.journal)o.journal++}
+ var ws=S.weights.filter(function(x){return x.date.slice(0,7)===ym});if(ws.length){o.w0=ws[0].lb;o.w1=ws[ws.length-1].lb}
+ o.avg=o.foodDays?Math.round(o.kcal/o.foodDays):0;return o}
+function tile(label,val,sub,color){return '<div class="card" style="padding:10px"><div class="small muted">'+label+'</div><div style="font-weight:600;font-size:18px'+(color?';color:'+color:'')+'">'+val+'</div>'+(sub?'<div class="small muted">'+sub+'</div>':'')+'</div>'}
+function sumBox(key,what){S.sums=S.sums||{};var t=S.sums[key];if(!AI.fn&&!t)return '';
+ var h='<div class="card" style="border-color:var(--plan)"><div class="between"><div class="lbl" style="color:var(--plan)">Claude\'s summary</div>'+(AI.fn?'<button class="btn link sm" data-a="aiSum" data-key="'+key+'" data-w="'+what+'">'+(ui.sumBusy===key?'Writing…':t?'Refresh':'Summarize '+(what==='day'?'this day':'my month'))+'</button>':'')+'</div>';
+ if(ui.sumErr&&ui.sumErrKey===key)h+='<div class="small" style="color:var(--bodyT)">'+esc(ui.sumErr)+'</div>';
+ h+=t?'<div style="font-family:var(--serif);font-size:16px;line-height:1.5;white-space:pre-wrap;margin-top:4px">'+esc(t)+'</div>':'<div class="small muted" style="margin-top:2px">Tap to get a short summary of how '+(what==='day'?'this day':'this month')+' went and one thing to focus on next.</div>';
+ return h+'</div>'}
 function vCalendar(){var tk=todayKey();if(!ui.calMonth)ui.calMonth=tk.slice(0,7);var p=ui.calMonth.split('-'),y=+p[0],m=+p[1]-1,first=new Date(y,m,1),days=new Date(y,m+1,0).getDate();
  var cells='';for(var i=0;i<(first.getDay()+6)%7;i++)cells+='<div></div>';
  for(var dd=1;dd<=days;dd++){var k=y+'-'+pad(m+1)+'-'+pad(dd),lv=dayLevel(k),st='';
   if(lv==='full')st='background:var(--ink);color:var(--card);font-weight:600';else if(lv==='some')st='background:#CFC6B6';else if(lv==='rest')st='border-color:var(--line);color:var(--muted)';
   if(k===tk)st+=';border:2px solid var(--plan);font-weight:600';
-  cells+='<button class="cal" style="'+st+'" data-a="openDay" data-k="'+k+'" aria-label="'+longDate(k)+'">'+dd+'</button>'}
+  var dx=S.days[k],dots='';if(dx&&dx.workout)dots+='<i style="background:var(--body)"></i>';if(dx&&dx.food&&dx.food.length){var FT0=foodTargets(),fk=foodSum(k).kcal;dots+='<i style="background:'+(FT0&&fk>FT0.kcal?'#E07A4F':'var(--home)')+'"></i>'}if(S.weights.some(function(w){return w.date===k}))dots+='<i style="background:var(--plan)"></i>';
+  cells+='<button class="cal" style="'+st+';flex-direction:column;gap:1px" data-a="openDay" data-k="'+k+'" aria-label="'+longDate(k)+'"><span>'+dd+'</span><span class="cdots">'+dots+'</span></button>'}
  var h='<div class="screen"><div class="between"><button class="iconbtn" data-a="mon" data-d="-1" aria-label="Previous month">'+ic('left',18)+'</button><h1 style="font-size:24px">'+MON[m]+' '+y+'</h1><button class="iconbtn" data-a="mon" data-d="1" aria-label="Next month">'+ic('right',18)+'</button></div>';
  h+='<div class="card" style="padding:12px"><div class="grid7 small muted" style="text-align:center;font-weight:600;margin-bottom:6px"><div>M</div><div>T</div><div>W</div><div>T</div><div>F</div><div>S</div><div>S</div></div><div class="grid7">'+cells+'</div></div>';
- h+='<div class="row small muted" style="gap:16px;flex-wrap:wrap"><span class="row" style="gap:6px"><span style="width:14px;height:14px;background:var(--ink);border-radius:3px"></span>All done</span><span class="row" style="gap:6px"><span style="width:14px;height:14px;background:#CFC6B6;border-radius:3px"></span>Some done</span><span class="row" style="gap:6px"><span style="width:14px;height:14px;border:1px solid var(--line);border-radius:3px"></span>Rest day</span></div>';
+ h+='<div class="row small muted" style="gap:16px;flex-wrap:wrap"><span class="row" style="gap:6px"><span style="width:14px;height:14px;background:var(--ink);border-radius:3px"></span>All done</span><span class="row" style="gap:6px"><span style="width:14px;height:14px;background:#CFC6B6;border-radius:3px"></span>Some done</span><span class="row" style="gap:6px"><span style="width:14px;height:14px;border:1px solid var(--line);border-radius:3px"></span>Rest day</span></div><div class="row small muted" style="gap:14px;flex-wrap:wrap;margin-top:-6px"><span class="row" style="gap:5px"><span class="dot" style="background:var(--body);width:8px;height:8px"></span>Workout</span><span class="row" style="gap:5px"><span class="dot" style="background:var(--home);width:8px;height:8px"></span>Food, under limit</span><span class="row" style="gap:5px"><span class="dot" style="background:#E07A4F;width:8px;height:8px"></span>Over limit</span><span class="row" style="gap:5px"><span class="dot" style="background:var(--plan);width:8px;height:8px"></span>Weigh-in</span></div><div class="small muted">Tap any date to record or review it.</div>';
+ var ym=ui.calMonth,ms=monthStats(ym);
+ if(ym<=tk.slice(0,7)){h+='<div><div class="lbl" style="margin-bottom:6px">'+MON[m]+' summary</div>';
+  if(!ms.days)h+='<div class="card empty">Nothing recorded this month yet. Tap a date to start.</div>';
+  else{var wd=ms.w0!=null&&ms.w1!=null?Math.round((ms.w1-ms.w0)*10)/10:null;
+   h+='<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+tile('Days recorded',ms.days,ms.full+' fully done')+tile('Workouts',ms.workouts,ms.mins?fmt(ms.mins)+' minutes':'',ms.workouts?'var(--bodyT)':'')+
+    tile('Calories',ms.foodDays?fmt(ms.avg)+' avg':'—',ms.foodDays?ms.under+' of '+ms.foodDays+' day'+(ms.foodDays===1?'':'s')+' under limit':'No food logged')+tile('Weight',ms.w1!=null?ms.w1+' lb':'—',wd==null?'No weigh-ins':S.weights.filter(function(x){return x.date.slice(0,7)===ym}).length<2?'One weigh-in':wd===0?'No change':(wd<0?'Down '+(-wd):'Up '+wd)+' lb this month',wd!=null&&wd<0?'var(--home)':'')+
+    tile('Bible chapters',ms.ch,'','var(--faithT)')+tile('Journal entries',ms.journal,'')+'</div></div>'+sumBox('m-'+ym,'month')}}
  var ws=weekStart(tk),st2=weekStats(ws);
  h+='<button class="card between" data-a="go" data-r="progress" style="cursor:pointer;text-align:left"><div><div class="lbl">This week</div><div style="font-size:16px;margin-top:2px">'+(st2.pct==null?'No days logged yet':st2.pct+'% of your plan done')+'</div></div><span class="row" style="color:var(--plan);font-weight:600;gap:4px">'+ic('chart',18)+'Progress</span></button>';
  h+='<button class="btn" data-a="go" data-r="week">Plan a week</button>';
  return h+'</div>'+tabbar()}
 
-function vDay(){var k=route.k,d=S.days[k],tk=todayKey();
- var h='<div class="screen">'+back('calendar','Calendar')+'<div><h1>'+longDate(k)+'</h1>'+(d&&d.intention?'<div class="serif muted" style="font-family:var(--serif);font-style:italic;font-size:17px;margin-top:4px">'+esc(d.intention)+'</div>':'')+'</div>';
- if(!d){h+='<div class="card empty">Nothing recorded for this day.</div>';if(k>=tk)h+='<button class="btn dark" data-a="planDay" data-k="'+k+'">Plan this day</button>';return h+'</div>'+tabbar()}
+function vDay(){var k=route.k,d=S.days[k],tk=todayKey(),past=k<=tk;
+ var h='<div class="screen">'+back('calendar','Calendar')+'<div><div class="lbl">'+(k===tk?'Today':k<tk?'Past day':'Coming up')+'</div><h1>'+longDate(k)+'</h1>'+(d&&d.intention?'<div class="serif muted" style="font-family:var(--serif);font-style:italic;font-size:17px;margin-top:4px">'+esc(d.intention)+'</div>':'')+'</div>';
+ if(!d){h+='<div class="card"><div>'+(past?'Nothing recorded for this day yet.':'Nothing planned yet.')+'</div><div class="small muted" style="margin-top:2px">'+(past?'MONDO will fill in your usual activities so you can tick off what you did.':'MONDO will fill in your usual activities. You can change them.')+'</div></div><button class="btn dark" data-a="planDay" data-k="'+k+'">'+(past?'Record this day':'Plan this day')+'</button>';
+  if(past)h+='<button class="btn" data-a="foodDay" data-k="'+k+'">Log food for this day</button>';return h+'</div>'+tabbar()}
+ var st=dayStats(k),T=foodTargets();
+ if(past){h+='<div><div class="lbl" style="margin-bottom:6px">Day summary</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">'+
+  tile('Plan',d.rest?'Rest day':st.done+' of '+st.total,st.total&&!d.rest?Math.round(st.done/st.total*100)+'% done':'')+
+  tile('Workout',st.workout?esc(wName(st.workout.type)):'None',st.workout&&st.workout.min?st.workout.min+' min':'',st.workout?'var(--bodyT)':'')+
+  tile('Calories',st.food?fmt(st.kcal):'—',st.food?(T?(st.kcal<=T.kcal?fmt(T.kcal-st.kcal)+' under limit':fmt(st.kcal-T.kcal)+' over limit'):'')+' · '+st.prot+' g protein':'No food logged',st.food&&T?(st.kcal<=T.kcal?'var(--home)':'var(--bodyT)'):'')+
+  tile('Weight',st.weight!=null?st.weight+' lb':'—',st.weight==null?'Not weighed':'')+
+  tile('Bible',st.ch?st.ch+' chapter'+(st.ch===1?'':'s'):d.items.some(function(i){return i.kind==='bible'&&i.done})?'Done':'Not yet','','var(--faithT)')+tile('Journal',st.journal?'Written':'Not yet','')+'</div></div>'+sumBox(k,'day')}
  var c=checkable(d.items),n=c.filter(function(i){return i.done}).length;
- h+='<div class="muted">'+(d.rest?'Rest day':n+' of '+c.length+' done')+'</div>';
- h+='<div class="between"><div class="lbl">Hour by hour</div><button class="btn '+(ui.edit===k?'dark':'')+' sm" data-a="editDay" data-k="'+k+'">'+(ui.edit===k?'Done':'Edit')+'</button></div>'+timeline(k,d,ui.edit===k)+addForm(k);
- if(d.workout)h+='<div class="card"><div class="lbl" style="color:var(--bodyT)">Workout</div><div style="margin-top:2px"><b>'+esc(wName(d.workout.type))+'</b>'+(d.workout.min?', '+d.workout.min+' min':'')+'</div>'+(d.workout.notes?'<div class="small" style="white-space:pre-wrap;margin-top:4px">'+esc(d.workout.notes)+'</div>':'')+'</div>';
+ h+='<div class="between"><div><div class="lbl">'+(past?'What I did':'Hour by hour')+'</div><div class="small muted">'+(d.rest?'Rest day':past?'Tick each activity you did. '+n+' of '+c.length+' done.':n+' of '+c.length+' done')+'</div></div><button class="btn '+(ui.edit===k?'dark':'')+' sm" data-a="editDay" data-k="'+k+'">'+(ui.edit===k?'Done':'Edit')+'</button></div>'+timeline(k,d,ui.edit===k)+addForm(k);
+ if(past){var w=d.workout;
+  h+='<div class="card" style="display:flex;flex-direction:column;gap:8px"><div class="lbl" style="color:var(--bodyT)">Workout</div>'+(w?'<div class="between"><span><b>'+esc(wName(w.type))+'</b>'+(w.min?', '+w.min+' min':'')+'</span><button class="btn link sm" data-a="dUnlog" data-k="'+k+'">Remove</button></div><textarea class="field" style="min-height:64px;line-height:1.4" data-path="days.'+k+'.workout.notes" placeholder="What I did, e.g. Squats 3x10, push-ups 3x12" aria-label="Workout notes">'+esc(w.notes||'')+'</textarea>':
+   '<textarea id="dnotes" class="field" style="min-height:64px;line-height:1.4" placeholder="What I did, e.g. Squats 3x10, push-ups 3x12" aria-label="Workout notes"></textarea><div class="row"><label for="dmins" class="small" style="white-space:nowrap">Minutes</label><input id="dmins" type="number" inputmode="numeric" class="field" style="width:90px" placeholder="30"></div><div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">'+Object.keys(allW()).filter(function(x){return x!=='rest'}).map(function(x){return '<button class="btn sm" data-a="dLogW" data-k="'+k+'" data-w="'+x+'">'+esc(wName(x))+'</button>'}).join('')+'</div>')+'</div>';
+  h+='<div class="card"><div class="lbl" style="color:var(--plan)">Weight</div><div class="row" style="margin-top:6px"><label for="dwt" style="flex:1">'+(st.weight!=null?'Weighed '+st.weight+' lb':'Weight this day')+'</label><input id="dwt" type="number" inputmode="decimal" step="0.1" class="field" style="width:100px" placeholder="lb" value="'+(st.weight!=null?st.weight:'')+'"><button class="btn dark" data-a="dSaveW" data-k="'+k+'">Save</button></div></div>';
+  h+='<button class="card between" data-a="foodDay" data-k="'+k+'" style="text-align:left;cursor:pointer;width:100%"><div><div class="lbl" style="color:var(--home)">Food</div><div style="margin-top:2px">'+(st.food?fmt(st.kcal)+' cal · '+st.food+' item'+(st.food===1?'':'s'):'Nothing logged')+'</div></div><span class="btn sm">'+(st.food?'Edit':'Log food')+'</span></button>'}
  var j=d.journal||{},parts=[['grateful','Grateful for'],['well','Went well'],['better','Do better'],['bible','Bible reflection'],['free','Free write']].filter(function(p){return j[p[0]]});
  h+='<div class="card"><div class="between"><div class="lbl">Journal</div><button class="btn link sm" data-a="openJournal" data-k="'+k+'">'+(parts.length?'Edit':'Write')+'</button></div>'+(parts.length?parts.map(function(p){return '<div style="margin-top:8px"><div class="small muted">'+p[1]+'</div><div style="font-family:var(--serif);font-size:16px;white-space:pre-wrap">'+esc(j[p[0]])+'</div></div>'}).join(''):'<div class="empty">No entry.</div>')+'</div>';
+ if(past&&!d.rest)h+='<button class="btn link sm" style="align-self:flex-start" data-a="restDay" data-k="'+k+'">Mark as a rest day</button>';else if(d.rest)h+='<button class="btn link sm" style="align-self:flex-start" data-a="restDay" data-k="'+k+'">Undo rest day</button>';
  return h+'</div>'+tabbar()}
 
 function vProgress(){var tk=todayKey(),cur=weekStart(tk),wks=[];for(var i=7;i>=0;i--)wks.push(addDays(cur,-7*i));
@@ -613,7 +651,7 @@ function aiBox(){if(!AI.fn)return '';var r=ui.aiRes,h='<div class="card" style="
    (r.note?'<div class="small muted">'+esc(r.note)+'</div>':'')+'<div class="row" style="gap:8px"><button class="btn dark" style="flex:1" data-a="aiAdd">Add '+fmt(tot)+' cal</button><button class="btn" data-a="aiClear">Discard</button></div><div class="small muted">AI estimates can be off by 20% or more. Portions matter most.</div>'}
  return h+'</div>'}
 function vFood(){var tk=todayKey(),k=route.k&&route.k<=tk?route.k:tk,T=foodTargets(),sm=foodSum(k),isT=k===tk;
- var h='<div class="screen"><div class="between" style="align-items:flex-end"><h1>Food</h1>'+(T?'<button class="btn link sm" data-a="fEdit">My numbers</button>':'')+'</div>';
+ var h='<div class="screen">'+(route.from==='day'&&route.k?back('day','Back to '+shortDate(route.k)).replace('data-r="day"','data-r="day" data-k="'+route.k+'"'):'')+'<div class="between" style="align-items:flex-end"><h1>Food</h1>'+(T?'<button class="btn link sm" data-a="fEdit">My numbers</button>':'')+'</div>';
  if(!T||ui.fEdit)return h+foodSetup(!!T)+'</div>'+tabbar();
  h+='<div class="between"><button class="iconbtn" data-a="fDay" data-d="-1" aria-label="Previous day">'+ic('left',18)+'</button><b>'+(isT?'Today':k===addDays(tk,-1)?'Yesterday':longDate(k))+'</b><button class="iconbtn" data-a="fDay" data-d="1" aria-label="Next day"'+(isT?' disabled style="opacity:.3"':'')+'>'+ic('right',18)+'</button></div>';
  var left=T.kcal-sm.kcal,over=left<0,pc=Math.min(100,Math.round(sm.kcal/T.kcal*100)),pp=Math.min(100,Math.round(sm.p/T.prot*100));
@@ -652,7 +690,7 @@ function setPath(path,val){var p=path.split('.'),o=S;for(var i=0;i<p.length-1;i+
 function findItem(k,id){var d=S.days[k];if(!d)return null;for(var i=0;i<d.items.length;i++)if(d.items[i].id===id)return d.items[i];return null}
 
 var A={
- go:function(el){go(el.dataset.r)},
+ go:function(el){go(el.dataset.r,el.dataset.k?{k:el.dataset.k}:null)},
  finishSetup:function(){S.setup=true;save();go('today')},
  addItem:function(el){var inp=document.getElementById('addItem'),v=inp.value.trim();if(!v)return;var d=getDay(el.dataset.k,true);var sel=document.getElementById('addCat'),tm=document.getElementById('addTime');d.items.push(mk('task',sel?sel.value:'work',v,tm?tm.value:'',{}));ui.addTime='';save();render(true);toast('Added'+(tm&&tm.value?' at '+t12(tm.value):''))},
  dupItem:function(el){var d=S.days[el.dataset.k],it=findItem(el.dataset.k,el.dataset.id);if(!d||!it)return;var c=JSON.parse(JSON.stringify(it));c.id=uid();c.done=false;if(c.kind==='bible'||c.kind==='work'){c.kind='task';delete c.chapters;delete c.block}d.items.push(c);save();render(true);toast('Copied. Drag it to a new hour.')},
@@ -667,7 +705,7 @@ var A={
  saveWeek:function(el){var ws=el.dataset.ws;if(!S.weeks[ws])S.weeks[ws]={};S.weeks[ws].targets=ui.wt.t;ui.wt=null;save();go('today');toast('Week set')},
  mon:function(el){var p=ui.calMonth.split('-'),d=new Date(+p[0],+p[1]-1+(+el.dataset.d),1);ui.calMonth=d.getFullYear()+'-'+pad(d.getMonth()+1);render(true)},
  openDay:function(el){go('day',{k:el.dataset.k})},
- planDay:function(el){var k=el.dataset.k;if(k===addDays(todayKey(),1)){go('plan');return}getDay(k,true);render(true)},
+ planDay:function(el){var k=el.dataset.k;if(k===addDays(todayKey(),1)){go('plan');return}getDay(k,true);render(true);toast(k<=todayKey()?'Tick what you did':'Day planned')},
  openJournal:function(el){go('journal',{k:el.dataset.k})},
  markNext:function(){var nx=nextChapters(chaptersPerDay()),tk=todayKey();nx.forEach(function(c){setRead(c[0],c[1],true,tk)});var d=S.days[tk];if(d)d.items.forEach(function(i){if(i.kind==='bible'&&i.chapters&&i.chapters.every(function(c){return isRead(c[0],c[1])}))i.done=true});tickBibleToday();save();render(true);toast('Marked '+chText(nx))},
  ch:function(el){var code=el.dataset.b,c=+el.dataset.c,on=!isRead(code,c);setRead(code,c,on,todayKey());if(on)tickBibleToday();save();render(true)},
@@ -730,6 +768,17 @@ aiText:function(){var t=(document.getElementById('aiTxt').value||'').trim();if(!
  aiAdd:function(){var r=ui.aiRes;if(!r)return;var tk=todayKey(),k=route.k||tk,d=k===tk?getDay(k,true):(S.days[k]||(S.days[k]={items:[],intention:'',journal:{},planned:false}));d.food=d.food||[];var m=ui.fMeal||mealNow(),n=0;
   r.items.forEach(function(x){if(x.on&&x.kcal>0){d.food.push({id:uid(),n:x.n,kcal:x.kcal,p:x.p,m:m,q:1,ai:1});n++}});if(!n){toast('Nothing ticked');return}A.aiClear();save();
   var T=foodTargets(),left=T?T.kcal-foodSum(k).kcal:0;toast(T?(left>=0?fmt(left)+' cal left':fmt(-left)+' cal over'):'Added')},
+foodDay:function(el){go('food',{k:el.dataset.k,from:'day'})},
+ dLogW:function(el){var k=el.dataset.k,d=getDay(k,true),m=+document.getElementById('dmins').value||0,w=el.dataset.w,nt=document.getElementById('dnotes');d.workout={type:w,min:m,notes:nt?nt.value:''};var g=d.items.filter(function(i){return i.kind==='gym'})[0];if(g)g.done=true;else d.items.push(mk('gym','body',wName(w),S.settings.gym,{done:true,workoutType:w}));d.rest=false;save();render(true);toast(wName(w)+' logged for '+shortDate(k))},
+ dUnlog:function(el){var d=S.days[el.dataset.k];if(d){delete d.workout;d.items.forEach(function(i){if(i.kind==='gym')i.done=false})}save();render(true)},
+ dSaveW:function(el){var k=el.dataset.k,v=parseFloat(document.getElementById('dwt').value);if(!(v>50&&v<700)){toast('Enter your weight in pounds');return}S.weights=S.weights.filter(function(w){return w.date!==k});S.weights.push({date:k,lb:Math.round(v*10)/10});S.weights.sort(function(a,b){return a.date.localeCompare(b.date)});save();render(true);toast('Weight saved')},
+ aiSum:function(el){if(!AI.fn||ui.sumBusy)return;var key=el.dataset.key,what=el.dataset.w,T=foodTargets(),data;
+  if(what==='day'){var st=dayStats(key);data={date:longDate(key),restDay:st.rest,done:st.doneList,notDone:st.missList,workout:st.workout?{type:wName(st.workout.type),minutes:st.workout.min,notes:st.workout.notes}:null,calories:st.food?st.kcal:null,calorieLimit:T?T.kcal:null,protein:st.food?st.prot:null,proteinGoal:T?T.prot:null,weightLb:st.weight,bibleChapters:st.ch,journal:(S.days[key].journal||{}),intention:S.days[key].intention||''}}
+  else{var ym=key.slice(2),ms=monthStats(ym);data={month:MON[+ym.slice(5,7)-1]+' '+ym.slice(0,4),daysRecorded:ms.days,daysFullyDone:ms.full,workouts:ms.workouts,workoutMinutes:ms.mins,daysWithFood:ms.foodDays,avgCalories:ms.avg,daysUnderLimit:ms.under,calorieLimit:T?T.kcal:null,proteinGoal:T?T.prot:null,weightStart:ms.w0,weightEnd:ms.w1,bibleChapters:ms.ch,journalEntries:ms.journal,
+   days:ms.list.filter(function(x){return x.has}).map(function(x){return{d:x.k.slice(8),done:x.done+'/'+x.total,workout:x.workout?wName(x.workout.type):'',kcal:x.food?x.kcal:'',protein:x.food?x.prot:'',lb:x.weight||''}})}}
+  var prompt='You are a warm, honest coach inside MONDO, a faith, fitness and planning app. The person wants to lose fat, build muscle and get lean, and is growing in faith (Bible, prayer). Summarize this '+what+' in 3 to 5 short sentences of plain text (no headings, no bullet symbols, no markdown): what went well, what was missed, and one specific thing to focus on next. Use the numbers. Be encouraging but do not flatter.\n\nData:\n'+JSON.stringify(data).slice(0,20000);
+  ui.sumBusy=key;ui.sumErr='';render(true);
+  AI.fn(prompt,{modelTier:'quick',cache:false}).then(function(r){S.sums=S.sums||{};S.sums[key]=String(r.text||'').trim();save()}).catch(function(e){ui.sumErr=aiErr(e&&e.code);ui.sumErrKey=key;if(e&&(e.code==='not_granted'||e.code==='sampling_disabled'))AI.fn=null}).then(function(){ui.sumBusy=null;if(route.name==='day'||route.name==='calendar')render(true)})},
  fQ:function(el){var d=S.days[el.dataset.k];if(!d||!d.food)return;var f=d.food.filter(function(x){return x.id===el.dataset.id})[0];if(!f)return;f.q=Math.round(((f.q||1)+(+el.dataset.d))*10)/10;if(f.q<=0)d.food=d.food.filter(function(x){return x!==f});save();render(true)},
  erase:function(){if(!ui.eraseArm){ui.eraseArm=true;render(true);return}S=defaults();save();ui.eraseArm=false;go('setup')}
 };
@@ -777,7 +826,7 @@ var lastDay=todayKey();
 document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&todayKey()!==lastDay){lastDay=todayKey();if(route.name==='today')render(false)}});
 
 render(false);
-(async function(){if(!(window.claude&&claude.use))return;try{var sm=await claude.use('sample');if(!sm)return;var lim=await sm.limits().catch(function(){return null});AI.fn=sm;AI.img=!!(lim&&lim.images);if(route.name==='food')render(true)}catch(e){}})();
+(async function(){if(!(window.claude&&claude.use))return;try{var sm=await claude.use('sample');if(!sm)return;var lim=await sm.limits().catch(function(){return null});AI.fn=sm;AI.img=!!(lim&&lim.images);if(route.name==='food'||route.name==='day'||route.name==='calendar')render(true)}catch(e){}})();
 (async function(){if(!(window.claude&&claude.use))return;
  try{var dl=await claude.use('downloads');cloud.dl=dl}catch(e){}
  try{var db=await claude.use('db'),user=await claude.use('user');if(!db||!user)return;var uid=await user.id();if(!uid)return;
